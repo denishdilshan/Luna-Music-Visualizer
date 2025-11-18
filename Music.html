@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- Prevent zooming on mobile to feel like a native app -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <!-- Mobile App Capability Meta Tags -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#000000">
+    <title>Luna Visualizer</title>
+    
+    <!-- App Icon (Inline SVG for PWA feeling) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎵</text></svg>">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' style='background:black'><text y='.9em' font-size='90'>🎵</text></svg>">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            -webkit-touch-callout: none; /* iOS specific */
+        }
+        canvas {
+            display: block;
+        }
+        
+        /* UI Layer */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            transition: opacity 0.8s ease;
+            opacity: 1;
+        }
+
+        /* Controls Bar */
+        #controls-bar {
+            pointer-events: auto;
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 10, 10, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(16px);
+            padding: 12px 20px;
+            border-radius: 50px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            max-width: 95%;
+            flex-wrap: wrap;
+            justify-content: center;
+            /* Ensure clicks work on mobile over canvas */
+            touch-action: manipulation;
+        }
+        
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 20;
+            transition: opacity 0.5s ease;
+            backdrop-filter: blur(10px);
+            pointer-events: auto; 
+        }
+
+        /* Glass Inputs */
+        .glass-input {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            outline: none;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+        .glass-input:focus {
+            background: rgba(255, 255, 255, 0.15);
+            border-color: rgba(96, 165, 250, 0.8);
+            box-shadow: 0 0 15px rgba(96, 165, 250, 0.2);
+        }
+
+        select.glass-input {
+            cursor: pointer;
+            appearance: none;
+            padding-right: 30px;
+            background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23FFFFFF%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E");
+            background-repeat: no-repeat;
+            background-position: right 10px top 50%;
+            background-size: 10px auto;
+        }
+        select.glass-input option {
+            background: #1a1a1a;
+            color: white;
+        }
+
+        /* Buttons */
+        .icon-btn {
+            background: transparent;
+            border: none;
+            color: rgba(255,255,255,0.7);
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 50%;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .icon-btn:hover {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            transform: scale(1.1);
+        }
+        
+        /* Toast notification for Auto Mix */
+        #toast {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-size: 14px;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            pointer-events: none;
+            border: 1px solid rgba(255,255,255,0.2);
+            z-index: 30;
+            width: max-content;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- Start Overlay -->
+    <div id="overlay">
+        <h1 class="text-5xl md:text-7xl font-bold text-white mb-4 tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-purple-600 filter drop-shadow-[0_0_10px_rgba(56,189,248,0.5)]">
+            Luna Visualizer
+        </h1>
+        <p class="text-gray-400 mb-8 text-center max-w-md px-4 font-light">
+            25 Immersive Styles & Auto Mix<br>
+            <span class="text-xs opacity-60 uppercase tracking-widest">Allow microphone • Play music</span>
+        </p>
+        <button id="startBtn" class="group relative px-8 py-4 bg-white text-black rounded-full font-bold overflow-hidden transition-transform hover:scale-105 hover:shadow-[0_0_40px_rgba(255,255,255,0.4)]">
+            <span class="relative z-10">ENTER VISUALIZER</span>
+            <div class="absolute inset-0 bg-gradient-to-r from-blue-400 to-purple-500 opacity-0 group-hover:opacity-20 transition-opacity"></div>
+        </button>
+    </div>
+
+    <!-- Canvas -->
+    <canvas id="canvas"></canvas>
+
+    <!-- Interaction/UI Layer -->
+    <div id="ui-layer">
+        <div id="toast">Auto Mix: Switched to Neon Orb</div>
+        <div id="controls-bar">
+            <!-- Mode Selector Dropdown -->
+            <select id="modeSelect" class="glass-input w-48">
+                <option value="auto" style="color: #60a5fa; font-weight: bold;">✨ Auto Mix (2 mins)</option>
+                <option value="bars">1. Mirror Bars</option>
+                <option value="orb">2. Neon Orb</option>
+                <option value="tube">3. Hyperspace Tube</option>
+                <option value="globe">4. 3D World</option>
+                <option value="spiral">5. Spiral Galaxy</option>
+                <option value="wave">6. Sine Wave</option>
+                <option value="hex">7. Cyber Hex</option>
+                <option value="kaleidoscope">8. Mandala</option>
+                <option value="forest">9. Forest Canopy</option>
+                <option value="matrix">10. Digital Rain</option>
+                <option value="text">11. Text Pulse</option>
+                <option value="dna">12. DNA Helix</option>
+                <option value="blackhole">13. Event Horizon</option>
+                <option value="terrain">14. Neon Terrain</option>
+                <option value="rings">15. Sonic Rings</option>
+                <option value="stars">16. Star Warp</option>
+                <option value="mountains">17. Synthwave</option>
+                <option value="tree">18. Fractal Tree</option>
+                <option value="fluid">19. Fluid Flow</option>
+                <option value="galaxy">20. Audio Galaxy</option>
+                <!-- New Styles -->
+                <option value="aurora">21. Aurora Borealis</option>
+                <option value="pixel">22. Pixel Retro</option>
+                <option value="flower">23. Neon Flower</option>
+                <option value="flare">24. Solar Flare</option>
+                <option value="glitch">25. Glitch Cyber</option>
+            </select>
+
+            <!-- Text Input -->
+            <input type="text" id="textInput" class="glass-input w-32 md:w-48 placeholder-gray-400" placeholder="Custom Text..." value="SonicFlow">
+
+            <!-- Fullscreen Toggle -->
+            <button id="fsBtn" class="icon-btn" title="Toggle Fullscreen">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        const CONFIG = {
+            fftSize: 2048,
+            smoothing: 0.85,
+            minDecibels: -90,
+            maxDecibels: -10,
+            inactivityLimit: 5000,
+            autoMixInterval: 120000 // 2 minutes
+        };
+
+        // --- State ---
+        let audioContext, audioSource, analyser, dataArray, bufferLength;
+        let isActive = false;
+        let hue = 0;
+        let hueSpeed = 0.5; 
+        let userText = "SonicFlow";
+        let uiTimer;
+        
+        // Mode Management
+        let isAutoMode = false;
+        let activeStyle = 'bars';
+        let autoMixTimer;
+        const allStyles = [
+            'bars', 'orb', 'tube', 'globe', 'spiral', 'wave', 'hex', 'kaleidoscope', 
+            'forest', 'matrix', 'text', 'dna', 'blackhole', 'terrain', 'rings',
+            'stars', 'mountains', 'tree', 'fluid', 'galaxy',
+            'aurora', 'pixel', 'flower', 'flare', 'glitch'
+        ];
+
+        // Special Effect Objects
+        let tubeRings = [];
+        let matrixDrops = [];
+        let starField = [];
+        let fluidParticles = [];
+        let galaxyParticles = [];
+        
+        // --- DOM Elements ---
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const overlay = document.getElementById('overlay');
+        const startBtn = document.getElementById('startBtn');
+        const uiLayer = document.getElementById('ui-layer');
+        const modeSelect = document.getElementById('modeSelect');
+        const textInput = document.getElementById('textInput');
+        const fsBtn = document.getElementById('fsBtn');
+        const toast = document.getElementById('toast');
+
+        // --- Initialization Functions ---
+
+        function initTube() {
+            tubeRings = [];
+            const count = 40;
+            for (let i = 0; i < count; i++) {
+                tubeRings.push({
+                    z: 1000 - (i * (1000 / count)),
+                    shapeData: new Array(20).fill(0) 
+                });
+            }
+        }
+
+        function initMatrix() {
+            matrixDrops = [];
+            const columns = Math.floor(canvas.width / 20);
+            for(let i=0; i<columns; i++){
+                matrixDrops[i] = Math.random() * -100; 
+            }
+        }
+
+        function initStars() {
+            starField = [];
+            for(let i=0; i<400; i++) {
+                starField.push({
+                    x: Math.random() * canvas.width - canvas.width/2,
+                    y: Math.random() * canvas.height - canvas.height/2,
+                    z: Math.random() * canvas.width
+                });
+            }
+        }
+
+        function initFluid() {
+            fluidParticles = [];
+            for(let i=0; i<50; i++) {
+                fluidParticles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    vx: (Math.random() - 0.5) * 2,
+                    vy: (Math.random() - 0.5) * 2,
+                    size: Math.random() * 20 + 10
+                });
+            }
+        }
+
+        function initGalaxy() {
+            galaxyParticles = [];
+            for(let i=0; i<500; i++) {
+                galaxyParticles.push({
+                    angle: Math.random() * Math.PI * 2,
+                    radius: Math.random() * 300 + 20,
+                    speed: Math.random() * 0.02 + 0.005,
+                    size: Math.random() * 3 + 1,
+                    yOffset: (Math.random() - 0.5) * 50
+                });
+            }
+        }
+
+        // --- Event Listeners ---
+        textInput.addEventListener('input', (e) => {
+            userText = e.target.value || "SonicFlow";
+        });
+        
+        modeSelect.addEventListener('change', (e) => {
+            handleModeChange(e.target.value);
+            resetInactivityTimer();
+        });
+
+        fsBtn.addEventListener('click', toggleFullScreen);
+
+        // --- Logic ---
+
+        function handleModeChange(mode) {
+            if (mode === 'auto') {
+                isAutoMode = true;
+                showToast("Auto Mix Enabled");
+                startAutoMix();
+                pickRandomStyle();
+            } else {
+                isAutoMode = false;
+                stopAutoMix();
+                switchStyle(mode);
+            }
+        }
+
+        function startAutoMix() {
+            stopAutoMix();
+            autoMixTimer = setInterval(() => {
+                pickRandomStyle();
+            }, CONFIG.autoMixInterval);
+        }
+
+        function stopAutoMix() {
+            if (autoMixTimer) clearInterval(autoMixTimer);
+        }
+
+        function pickRandomStyle() {
+            const randomStyle = allStyles[Math.floor(Math.random() * allStyles.length)];
+            switchStyle(randomStyle);
+            
+            const styleNames = {
+                bars: "Mirror Bars", orb: "Neon Orb", tube: "Hyperspace Tube", globe: "3D World",
+                spiral: "Spiral Galaxy", wave: "Sine Wave", hex: "Cyber Hex", kaleidoscope: "Mandala",
+                forest: "Forest Canopy",
+                matrix: "Digital Rain", text: "Text Pulse", dna: "DNA Helix",
+                blackhole: "Event Horizon", terrain: "Neon Terrain", rings: "Sonic Rings",
+                stars: "Star Warp", mountains: "Synthwave", tree: "Fractal Tree", fluid: "Fluid Flow", galaxy: "Audio Galaxy",
+                aurora: "Aurora Borealis", pixel: "Pixel Retro", flower: "Neon Flower", flare: "Solar Flare", glitch: "Glitch Cyber"
+            };
+            showToast(`Auto Mix: ${styleNames[randomStyle]}`);
+        }
+
+        function switchStyle(style) {
+            activeStyle = style;
+            // Re-init specific assets if needed
+            if (style === 'tube') initTube();
+            if (style === 'matrix') initMatrix();
+            if (style === 'stars') initStars();
+            if (style === 'fluid') initFluid();
+            if (style === 'galaxy') initGalaxy();
+            
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function showToast(msg) {
+            toast.textContent = msg;
+            toast.style.opacity = '1';
+            setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 3000);
+        }
+
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => console.log(err));
+            } else if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+            resetInactivityTimer();
+        }
+
+        function resetInactivityTimer() {
+            uiLayer.style.opacity = '1';
+            document.body.style.cursor = 'default';
+            clearTimeout(uiTimer);
+            uiTimer = setTimeout(() => {
+                if (isActive) {
+                    uiLayer.style.opacity = '0';
+                    document.body.style.cursor = 'none';
+                }
+            }, CONFIG.inactivityLimit);
+        }
+
+        ['mousemove', 'mousedown', 'touchstart', 'click', 'keydown'].forEach(evt => {
+            window.addEventListener(evt, resetInactivityTimer);
+        });
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initTube();
+            initMatrix();
+            initStars();
+            initFluid();
+            initGalaxy();
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        async function initAudio() {
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 2048;
+                analyser.smoothingTimeConstant = 0.85;
+
+                audioSource = audioContext.createMediaStreamSource(stream);
+                audioSource.connect(analyser);
+
+                bufferLength = analyser.frequencyBinCount;
+                dataArray = new Uint8Array(bufferLength);
+
+                isActive = true;
+                overlay.style.opacity = '0';
+                setTimeout(() => {
+                    overlay.style.display = 'none';
+                    resetInactivityTimer(); 
+                    if (modeSelect.value === 'auto') handleModeChange('auto');
+                }, 500);
+
+                animate();
+
+            } catch (err) {
+                console.error("Error:", err);
+                alert("Microphone access required.");
+            }
+        }
+
+        startBtn.addEventListener('click', () => {
+            if (audioContext && audioContext.state === 'suspended') audioContext.resume();
+            initAudio();
+        });
+
+        // --- Helpers ---
+        function getBassEnergy() {
+            if(!dataArray) return 0;
+            let sum = 0;
+            for(let i=0; i<10; i++) sum += dataArray[i];
+            return sum / 10;
+        }
+        function getTrebleEnergy() {
+            if(!dataArray) return 0;
+            let sum = 0;
+            const start = Math.floor(bufferLength * 0.7);
+            for(let i=start; i<bufferLength; i++) sum += dataArray[i];
+            return sum / (bufferLength - start);
+        }
+
+        // --- Visual Styles ---
+
+        function drawMirroredBars() {
+            const barWidth = (canvas.width / bufferLength) * 5;
+            let x = 0; const centerX = canvas.width / 2;
+            for (let i = 0; i < bufferLength; i++) {
+                const h = (dataArray[i] / 255) * (canvas.height / 2) * (i<10 ? 1.5 : 1);
+                ctx.fillStyle = `hsl(${(i/bufferLength * 220) + hue}, 100%, 50%)`;
+                ctx.fillRect(centerX + x, canvas.height/2 - h/2, barWidth, h);
+                ctx.fillRect(centerX - x - barWidth, canvas.height/2 - h/2, barWidth, h);
+                x += barWidth + 1; if (x > centerX) break;
+            }
+        }
+
+        function drawOrb() {
+            const cx = canvas.width/2, cy = canvas.height/2;
+            const bass = getBassEnergy();
+            const rBase = Math.min(cx, cy) * 0.2;
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(hue * 0.01);
+            ctx.beginPath();
+            for(let i=0; i<bufferLength; i+=2) {
+                const r = rBase + (bass/5) + (dataArray[i]/255 * rBase * 2);
+                const a = (i/bufferLength) * Math.PI * 2;
+                const x = r * Math.cos(a), y = r * Math.sin(a);
+                if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+            }
+            ctx.closePath();
+            ctx.lineWidth = 4; ctx.strokeStyle = `hsl(${hue}, 100%, 60%)`; 
+            ctx.shadowBlur = 20; ctx.shadowColor = ctx.strokeStyle; ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawTube() {
+            const cx = canvas.width/2, cy = canvas.height/2;
+            const bass = getBassEnergy();
+            const speed = 5 + (bass/10);
+            const currentShape = [];
+            for(let i=0; i<20; i++) currentShape.push(dataArray[Math.floor(i*bufferLength/20)]);
+            
+            ctx.lineWidth = 2;
+            tubeRings.sort((a,b) => b.z - a.z);
+            for(let ring of tubeRings) {
+                ring.z -= speed;
+                if(ring.z <= 0) { ring.z = 1000; ring.shapeData = [...currentShape]; }
+                const k = 300/ring.z, rBase = 100*k;
+                ctx.beginPath();
+                for(let j=0; j<20; j++) {
+                    const angle = (Math.PI*2*j)/20;
+                    const r = rBase + (ring.shapeData[j]/255)*100*k;
+                    if(j===0) ctx.moveTo(cx+Math.cos(angle)*r, cy+Math.sin(angle)*r);
+                    else ctx.lineTo(cx+Math.cos(angle)*r, cy+Math.sin(angle)*r);
+                }
+                ctx.closePath();
+                ctx.strokeStyle = `hsla(${hue + ring.z*0.2}, 100%, 50%, ${1 - ring.z/1000})`;
+                ctx.stroke();
+            }
+        }
+
+        function drawGlobe() {
+            const cx = canvas.width/2, cy = canvas.height/2;
+            const bass = getBassEnergy();
+            ctx.save(); ctx.translate(cx, cy);
+            const t = Date.now()*0.0005;
+            ctx.strokeStyle = `hsl(${hue}, 100%, 60%)`; ctx.lineWidth = 1;
+            for(let i=0; i<=12; i++) {
+                const lat = (i/12)*Math.PI;
+                ctx.beginPath();
+                for(let j=0; j<=16; j++) {
+                    const lon = (j/16)*2*Math.PI;
+                    const r = Math.min(cx, cy)*0.4 + (dataArray[(i*10+j)%bufferLength]/255)*30*(1+bass/100);
+                    let x = r*Math.sin(lat)*Math.cos(lon), y = r*Math.sin(lat)*Math.sin(lon), z = r*Math.cos(lat);
+                    let tx = x*Math.cos(t*0.8) - z*Math.sin(t*0.8); z = x*Math.sin(t*0.8) + z*Math.cos(t*0.8); x = tx;
+                    let ty = y*Math.cos(t*0.5) - z*Math.sin(t*0.5); z = y*Math.sin(t*0.5) + z*Math.cos(t*0.5); y = ty;
+                    const s = 400/(400-z);
+                    if(j===0) ctx.moveTo(x*s, y*s); else ctx.lineTo(x*s, y*s);
+                }
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawSpiral() {
+            const cx = canvas.width/2, cy = canvas.height/2;
+            const bass = getBassEnergy();
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(-hue*0.02);
+            ctx.lineWidth = 3;
+            for(let k=0; k<2; k++) {
+                ctx.beginPath();
+                for(let i=0; i<100; i++) {
+                    const prog = i/100, angle = prog*Math.PI*10 + k*Math.PI;
+                    const r = (angle*10) + (dataArray[Math.floor(prog*bufferLength/4)]*1.5)*(1+bass/500);
+                    if(i===0) ctx.moveTo(r*Math.cos(angle), r*Math.sin(angle));
+                    else ctx.lineTo(r*Math.cos(angle), r*Math.sin(angle));
+                }
+                ctx.strokeStyle = `hsl(${hue + k*180}, 100%, 60%)`; ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawWave() {
+            ctx.lineWidth = 3;
+            const slice = canvas.width/bufferLength;
+            ctx.beginPath();
+            for(let i=0; i<bufferLength; i++) {
+                const y = (dataArray[i]/255) * canvas.height/2;
+                if(i===0) ctx.moveTo(i*slice, canvas.height/2 - y);
+                else ctx.lineTo(i*slice, canvas.height/2 - y);
+            }
+            ctx.strokeStyle = `hsl(${hue}, 100%, 50%)`; ctx.stroke();
+            ctx.beginPath();
+            for(let i=0; i<bufferLength; i++) {
+                const y = (dataArray[i]/255) * canvas.height/2;
+                if(i===0) ctx.moveTo(i*slice, canvas.height/2 + y);
+                else ctx.lineTo(i*slice, canvas.height/2 + y);
+            }
+            ctx.strokeStyle = `hsl(${hue+180}, 100%, 50%)`; ctx.stroke();
+        }
+
+        function drawHex() {
+            const cx = canvas.width/2, cy = canvas.height/2;
+            const bass = getBassEnergy();
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(hue*0.02);
+            for(let k=0; k<3; k++) {
+                ctx.beginPath(); ctx.lineWidth = 5+k*2;
+                ctx.strokeStyle = `hsl(${hue+k*60}, 100%, 60%)`;
+                for(let i=0; i<6; i++) {
+                    const a = i*Math.PI/3, r = 100+bass + dataArray[i*10]*0.5 + k*40;
+                    if(i===0) ctx.moveTo(r*Math.cos(a), r*Math.sin(a));
+                    else ctx.lineTo(r*Math.cos(a), r*Math.sin(a));
+                }
+                ctx.closePath(); ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawKaleidoscope() {
+            const cx = canvas.width/2, cy = canvas.height/2;
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(hue*0.01);
+            for(let i=0; i<8; i++) {
+                ctx.save(); ctx.rotate(i*Math.PI/4);
+                ctx.beginPath(); ctx.moveTo(0,0);
+                for(let j=0; j<50; j++) {
+                    const r = (j/50)*Math.min(cx,cy);
+                    const w = (dataArray[j*2]/255)*r*0.5;
+                    ctx.lineTo(r, w);
+                }
+                ctx.strokeStyle = `hsl(${hue+i*20}, 100%, 60%)`;
+                ctx.stroke(); ctx.restore();
+            }
+            ctx.restore();
+        }
+        
+        function drawForestCanopy() {
+            const bass = getBassEnergy();
+            const treble = getTrebleEnergy();
+            
+            ctx.fillStyle = `hsl(${hue+180}, 30%, 15%)`;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const swayAmount = Math.sin(Date.now() / 1000) * 20 + (treble / 10); 
+            
+            ctx.save();
+            ctx.translate(canvas.width / 2, 0); 
+            
+            const branchCount = 12;
+            for(let i = 0; i < branchCount; i++) {
+                const xOffset = (i - branchCount/2) * (canvas.width/branchCount * 2);
+                const yEnd = canvas.height * 0.6 + (Math.sin(i)*50) + (bass/5);
+
+                ctx.beginPath();
+                ctx.moveTo(xOffset, -50);
+                ctx.quadraticCurveTo(xOffset + swayAmount, yEnd/2, xOffset + swayAmount*2, yEnd);
+                ctx.lineWidth = 5;
+                ctx.strokeStyle = `hsl(${hue + 100 + i*10}, 40%, 30%)`; 
+                ctx.stroke();
+
+                const leafSize = 5 + bass/20;
+                ctx.beginPath();
+                ctx.arc(xOffset + swayAmount*2, yEnd, leafSize, 0, Math.PI*2);
+                ctx.fillStyle = `hsl(${hue + i*20}, 70%, 50%)`;
+                ctx.fill();
+                
+                for(let j=0; j<5; j++) {
+                    const progress = j/5;
+                    const lx = xOffset + (swayAmount*2 * progress);
+                    const ly = -50 + (yEnd + 50) * progress;
+                    ctx.beginPath();
+                    ctx.arc(lx + Math.sin(j)*20, ly, leafSize*0.6, 0, Math.PI*2);
+                    ctx.fillStyle = `hsl(${hue + i*20 + 20}, 60%, 40%)`;
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawMatrix() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)'; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = `hsl(${hue}, 100%, 50%)`; 
+            ctx.font = '15px monospace';
+            const chars = userText.split(''); 
+            if(!chars.length) chars.push('0','1');
+            for(let i=0; i<matrixDrops.length; i++) {
+                ctx.fillText(chars[i%chars.length], i*20, matrixDrops[i]*20);
+                if(matrixDrops[i]*20 > canvas.height && Math.random()>0.975) matrixDrops[i]=0;
+                matrixDrops[i] += 0.5 + (dataArray[i%bufferLength]/100);
+            }
+        }
+
+        function drawTextPulse() {
+            const cx = canvas.width/2, cy = canvas.height/2;
+            const bass = getBassEnergy();
+            const size = Math.min(canvas.width/5, 100)*(1 - userText.length*0.05) + bass*0.5;
+            ctx.save(); ctx.translate(cx, cy);
+            if(getTrebleEnergy() > 50) ctx.rotate((Math.random()-0.5)*0.05);
+            ctx.font = `900 ${Math.max(10, size)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.lineWidth = 4; ctx.strokeStyle = `hsl(${hue}, 100%, 50%)`; ctx.strokeText(userText, 0, 0);
+            ctx.fillStyle = `hsla(${hue+180}, 100%, 80%, 0.8)`; ctx.fillText(userText, 0, 0);
+            ctx.restore();
+        }
+
+        function drawDNA() {
+            const cx = canvas.width/2, bass = getBassEnergy();
+            ctx.lineWidth = 4;
+            for(let i=0; i<50; i++) {
+                const y = (canvas.height/50)*i;
+                const off = (Date.now()/1000) + i*0.2;
+                const x1 = cx + Math.sin(off)*100*(1+bass/200);
+                const x2 = cx + Math.sin(off+Math.PI)*100*(1+bass/200);
+                ctx.beginPath(); ctx.strokeStyle = `hsl(${hue+i*5}, 100%, 50%)`;
+                ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+                ctx.fillStyle = 'white';
+                ctx.beginPath(); ctx.arc(x1, y, 5, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(x2, y, 5, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        function drawBlackHole() {
+            const cx = canvas.width/2, cy = canvas.height/2, bass = getBassEnergy();
+            ctx.save(); ctx.translate(cx, cy);
+            const r = 100+bass/2;
+            ctx.beginPath(); ctx.arc(0,0,r*0.8,0,Math.PI*2); ctx.fillStyle='black'; ctx.fill();
+            for(let i=0; i<bufferLength; i+=5) {
+                const a = (i/bufferLength)*Math.PI*2 + Date.now()/1000;
+                const rad = r + dataArray[i]/2;
+                ctx.beginPath(); ctx.strokeStyle = `hsl(${hue+i}, 100%, 50%)`;
+                ctx.moveTo(Math.cos(a+0.2)*r, Math.sin(a+0.2)*r);
+                ctx.lineTo(Math.cos(a)*rad, Math.sin(a)*rad); ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawTerrain() {
+            const cx = canvas.width/2, cy = canvas.height/2 + 100;
+            ctx.save(); ctx.translate(cx, cy); ctx.scale(1, 0.5);
+            for(let z=0; z<20; z++) {
+                ctx.beginPath();
+                const y = z*50 - 200;
+                const off = (Date.now()/20)%50;
+                ctx.strokeStyle = `hsl(${hue+z*10}, 100%, 50%)`; ctx.lineWidth = 2;
+                for(let x = -canvas.width/2; x < canvas.width/2; x+=20) {
+                    const h = (dataArray[Math.abs(Math.floor(x/10))%bufferLength]/255)*100*(z/20);
+                    if(x===-canvas.width/2) ctx.moveTo(x, y+off-h); else ctx.lineTo(x, y+off-h);
+                }
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawRings() {
+            const cx = canvas.width/2, cy = canvas.height/2;
+            for(let i=0; i<10; i++) {
+                const amp = dataArray[Math.floor(i*bufferLength/20)];
+                ctx.beginPath(); ctx.arc(cx, cy, (i+1)*30 + amp/5, 0, Math.PI*2);
+                ctx.strokeStyle = `hsl(${hue+i*30}, 100%, 50%)`; ctx.lineWidth = 2+amp/50;
+                ctx.stroke();
+            }
+        }
+
+        function drawStars() {
+            const cx = canvas.width/2, cy = canvas.height/2;
+            const bass = getBassEnergy();
+            const speed = 5 + (bass/10);
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save(); ctx.translate(cx, cy);
+            for(let star of starField) {
+                star.z -= speed;
+                if(star.z <= 0) {
+                    star.x = (Math.random()*canvas.width) - cx;
+                    star.y = (Math.random()*canvas.height) - cy;
+                    star.z = canvas.width;
+                }
+                const k = 128.0 / star.z;
+                const px = star.x * k;
+                const py = star.y * k;
+                const s = (1 - star.z/canvas.width) * 4 * (1 + bass/100);
+                
+                if (px > -cx && px < cx && py > -cy && py < cy) {
+                    ctx.beginPath();
+                    ctx.fillStyle = `hsl(${hue}, 100%, 80%)`;
+                    ctx.arc(px, py, s, 0, Math.PI*2);
+                    ctx.fill();
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawMountains() {
+            const bass = getBassEnergy();
+            const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            grad.addColorStop(0, "#000");
+            grad.addColorStop(0.6, `hsl(${hue}, 60%, 20%)`);
+            grad.addColorStop(1, `hsl(${hue + 40}, 80%, 40%)`);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const sunY = canvas.height * 0.4;
+            ctx.beginPath();
+            ctx.arc(canvas.width/2, sunY, 100 + bass/5, 0, Math.PI*2);
+            ctx.fillStyle = `hsl(${hue + 60}, 100%, 60%)`; 
+            ctx.shadowBlur = 50; ctx.shadowColor = ctx.fillStyle;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            ctx.save();
+            ctx.translate(0, canvas.height * 0.5);
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height/2);
+            for(let i = 0; i <= canvas.width; i+=10) {
+                const noise = Math.sin(i * 0.01) * 50 + Math.sin(i * 0.03) * 20;
+                const freq = dataArray[Math.floor((i/canvas.width) * bufferLength)];
+                const h = noise - (freq * 0.8); 
+                ctx.lineTo(i, canvas.height/2 + h);
+            }
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.lineTo(0, canvas.height);
+            ctx.closePath();
+            ctx.fillStyle = "#000"; ctx.fill();
+            ctx.strokeStyle = `hsl(${hue}, 100%, 50%)`; ctx.lineWidth = 2; ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawTree() {
+            const bass = getBassEnergy();
+            const cx = canvas.width/2;
+            const len = 120 + bass/3;
+            const angle = Math.PI/4 + (Math.sin(Date.now()/1000)*0.1);
+            
+            ctx.save();
+            ctx.translate(cx, canvas.height);
+            
+            function branch(l) {
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -l); ctx.stroke();
+                ctx.translate(0, -l);
+                if (l > 10) {
+                    ctx.save(); ctx.rotate(angle * (1 + getTrebleEnergy()/100)); branch(l * 0.67); ctx.restore();
+                    ctx.save(); ctx.rotate(-angle * (1 + getTrebleEnergy()/100)); branch(l * 0.67); ctx.restore();
+                }
+            }
+            ctx.strokeStyle = `hsl(${hue}, 100%, 60%)`; ctx.lineWidth = 2; branch(len); ctx.restore();
+        }
+
+        function drawFluid() {
+            const bass = getBassEnergy();
+            for(let p of fluidParticles) {
+                p.x += p.vx; p.y += p.vy;
+                if(p.x < 0 || p.x > canvas.width) p.vx *= -1;
+                if(p.y < 0 || p.y > canvas.height) p.vy *= -1;
+                const size = p.size + (bass/255) * 30;
+                ctx.beginPath(); ctx.arc(p.x, p.y, size, 0, Math.PI*2);
+                ctx.fillStyle = `hsla(${hue + p.x/5}, 100%, 50%, 0.5)`; ctx.fill();
+            }
+            ctx.lineWidth = 1;
+            for(let i=0; i<fluidParticles.length; i++) {
+                for(let j=i+1; j<fluidParticles.length; j++) {
+                    const dx = fluidParticles[i].x - fluidParticles[j].x;
+                    const dy = fluidParticles[i].y - fluidParticles[j].y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    if(dist < 150) {
+                        ctx.strokeStyle = `hsla(${hue}, 100%, 80%, ${1 - dist/150})`;
+                        ctx.beginPath(); ctx.moveTo(fluidParticles[i].x, fluidParticles[i].y);
+                        ctx.lineTo(fluidParticles[j].x, fluidParticles[j].y); ctx.stroke();
+                    }
+                }
+            }
+        }
+
+        function drawGalaxy() {
+            const cx = canvas.width/2, cy = canvas.height/2;
+            const bass = getBassEnergy();
+            ctx.save(); ctx.translate(cx, cy); ctx.scale(1, 0.4); ctx.rotate(hue * 0.005);
+            for(let p of galaxyParticles) {
+                p.angle += p.speed;
+                const x = Math.cos(p.angle) * p.radius;
+                const y = Math.sin(p.angle) * p.radius;
+                const r = p.radius + (bass/255) * 50;
+                const finalX = Math.cos(p.angle) * r;
+                const finalY = Math.sin(p.angle) * r;
+                ctx.beginPath(); ctx.fillStyle = `hsl(${hue + p.radius}, 100%, 70%)`;
+                ctx.arc(finalX, finalY + p.yOffset, p.size, 0, Math.PI*2); ctx.fill();
+            }
+            ctx.beginPath(); ctx.arc(0, 0, 30 + bass/5, 0, Math.PI*2);
+            ctx.fillStyle = 'white'; ctx.shadowBlur = 30; ctx.shadowColor = 'white'; ctx.fill();
+            ctx.restore();
+        }
+
+        // --- NEW STYLES (21-25) ---
+
+        // 21. Aurora Borealis
+        function drawAurora() {
+            const bass = getBassEnergy();
+            ctx.fillStyle = "#000";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.globalCompositeOperation = "screen"; 
+
+            for (let i = 0; i < 3; i++) {
+                ctx.beginPath();
+                const yOffset = canvas.height/2 + i * 50;
+                for(let x = 0; x < canvas.width; x+=5) {
+                     const freq = dataArray[Math.floor((x/canvas.width)*bufferLength/4)];
+                     const y = yOffset + Math.sin(x*0.01 + Date.now()*0.001 + i)*100 - (freq/2);
+                     ctx.lineTo(x, y);
+                }
+                ctx.lineTo(canvas.width, canvas.height);
+                ctx.lineTo(0, canvas.height);
+                ctx.closePath();
+                
+                const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+                grad.addColorStop(0, `hsla(${hue + i*30}, 80%, 50%, 0)`);
+                grad.addColorStop(0.5, `hsla(${hue + i*30}, 80%, 50%, 0.5)`);
+                grad.addColorStop(1, `hsla(${hue + i*30}, 80%, 50%, 0)`);
+                ctx.fillStyle = grad;
+                ctx.fill();
+            }
+            ctx.globalCompositeOperation = "source-over";
+        }
+
+        // 22. Pixel Retro
+        function drawPixelArt() {
+            ctx.fillStyle = '#1a1a1a';
+            ctx.fillRect(0,0,canvas.width, canvas.height);
+            
+            const pixelSize = 20;
+            const w = Math.ceil(canvas.width / pixelSize);
+            const h = Math.ceil(canvas.height / pixelSize);
+            
+            for(let x = 0; x < w; x++) {
+                const audioIndex = Math.floor((x/w) * bufferLength);
+                const value = dataArray[audioIndex];
+                const barHeight = Math.floor((value / 255) * h);
+                
+                ctx.fillStyle = `hsl(${hue + x*2}, 70%, 50%)`;
+                
+                for(let y = 0; y < barHeight; y++) {
+                    ctx.fillRect(x*pixelSize, canvas.height - (y*pixelSize) - pixelSize, pixelSize-2, pixelSize-2);
+                }
+            }
+        }
+
+        // 23. Neon Flower (Replaces Lightning)
+        function drawFlower() {
+            const cx = canvas.width/2;
+            const cy = canvas.height/2;
+            const bass = getBassEnergy();
+            
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(hue * 0.005); 
+
+            const petals = 6;
+            const rings = 5;
+            
+            for(let i=0; i<rings; i++) {
+                ctx.beginPath();
+                const radiusBase = 50 + i * 40;
+                
+                for(let a=0; a<=Math.PI*2; a+=0.05) {
+                    const idx = Math.floor(((a + Math.PI)/(Math.PI*2)) * bufferLength/4);
+                    const val = dataArray[idx];
+                    
+                    // Rose curve formula modified by audio
+                    const r = radiusBase + (val/2) + Math.sin(a * petals) * 30 * (1+bass/200);
+                    const x = r * Math.cos(a);
+                    const y = r * Math.sin(a);
+                    
+                    if(a===0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.strokeStyle = `hsl(${hue + i*20}, 100%, 50%)`;
+                ctx.lineWidth = 2 + (bass/100);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // 24. Solar Flare
+        function drawSolarFlare() {
+            const cx = canvas.width/2; 
+            const cy = canvas.height/2;
+            const bass = getBassEnergy();
+            
+            ctx.fillStyle = 'black';
+            ctx.fillRect(0,0,canvas.width, canvas.height);
+            
+            ctx.save();
+            ctx.translate(cx, cy);
+            
+            ctx.beginPath();
+            ctx.arc(0, 0, 50 + bass/4, 0, Math.PI*2);
+            ctx.fillStyle = `hsl(30, 100%, 50%)`; 
+            ctx.shadowBlur = 50;
+            ctx.shadowColor = 'red';
+            ctx.fill();
+            
+            const rays = 60;
+            for(let i=0; i<rays; i++) {
+                const angle = (i/rays) * Math.PI * 2;
+                const len = 100 + dataArray[i*2] * 1.5;
+                
+                ctx.rotate(angle);
+                ctx.beginPath();
+                ctx.moveTo(0,0);
+                
+                const cpx = len/2;
+                const cpy = Math.sin(Date.now()/500 + i)*20;
+                
+                ctx.quadraticCurveTo(cpx, cpy, len, 0);
+                ctx.strokeStyle = `hsla(40, 100%, ${50 + Math.random()*50}%, 0.5)`;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.rotate(-angle);
+            }
+            ctx.restore();
+        }
+
+        // 25. Glitch Cyber
+        function drawGlitch() {
+            const cx = canvas.width/2;
+            const cy = canvas.height/2;
+            
+            ctx.fillStyle = `rgba(0,0,0,0.2)`;
+            ctx.fillRect(0,0,canvas.width, canvas.height);
+            
+            const bass = getBassEnergy();
+            
+            const numRects = Math.floor(bass/20);
+            for(let i=0; i<numRects; i++) {
+                const x = Math.random() * canvas.width;
+                const y = Math.random() * canvas.height;
+                const w = Math.random() * 100;
+                const h = Math.random() * 20;
+                ctx.fillStyle = `hsl(${Math.random()*360}, 100%, 50%)`;
+                ctx.fillRect(x, y, w, h);
+            }
+            
+            ctx.save();
+            ctx.translate(cx, cy);
+            if(bass > 150) {
+                const shiftX = (Math.random()-0.5) * 20;
+                const shiftY = (Math.random()-0.5) * 20;
+                ctx.translate(shiftX, shiftY);
+            }
+            
+            ctx.font = 'bold 100px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.strokeText(userText.toUpperCase(), 0, 0);
+            
+            ctx.fillStyle = 'red';
+            ctx.fillText(userText.toUpperCase(), 5, 0);
+            ctx.fillStyle = 'cyan';
+            ctx.fillText(userText.toUpperCase(), -5, 0);
+            
+            ctx.restore();
+            
+            ctx.fillStyle = 'rgba(0,0,0,0.5)';
+            for(let i=0; i<canvas.height; i+=4) {
+                ctx.fillRect(0, i, canvas.width, 1);
+            }
+        }
+
+        // --- Main Loop ---
+        function animate() {
+            if (!isActive) return;
+
+            if (activeStyle === 'matrix') {
+                 // handled inside
+            } else if (activeStyle === 'stars') {
+                 // handled inside
+            } else if (activeStyle === 'fluid' || activeStyle === 'flower') {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            } else if (activeStyle === 'forest' || activeStyle === 'mountains' || activeStyle === 'aurora' || activeStyle === 'pixel' || activeStyle === 'flare' || activeStyle === 'glitch') {
+                 // These styles draw their own full backgrounds or handle clearing specifically
+            } else {
+                ctx.fillStyle = 'rgba(5, 5, 5, 0.3)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            analyser.getByteFrequencyData(dataArray);
+            hue += hueSpeed; 
+
+            switch(activeStyle) {
+                case 'bars': drawMirroredBars(); break;
+                case 'orb': drawOrb(); break;
+                case 'tube': drawTube(); break;
+                case 'globe': drawGlobe(); break;
+                case 'spiral': drawSpiral(); break;
+                case 'wave': drawWave(); break;
+                case 'hex': drawHex(); break;
+                case 'kaleidoscope': drawKaleidoscope(); break;
+                case 'forest': drawForestCanopy(); break;
+                case 'matrix': drawMatrix(); break;
+                case 'text': drawTextPulse(); break;
+                case 'dna': drawDNA(); break;
+                case 'blackhole': drawBlackHole(); break;
+                case 'terrain': drawTerrain(); break;
+                case 'rings': drawRings(); break;
+                case 'stars': drawStars(); break;
+                case 'mountains': drawMountains(); break;
+                case 'tree': drawTree(); break;
+                case 'fluid': drawFluid(); break;
+                case 'galaxy': drawGalaxy(); break;
+                case 'aurora': drawAurora(); break;
+                case 'pixel': drawPixelArt(); break;
+                case 'flower': drawFlower(); break;
+                case 'flare': drawSolarFlare(); break;
+                case 'glitch': drawGlitch(); break;
+            }
+            requestAnimationFrame(animate);
+        }
+    </script>
+</body>
+</html>
